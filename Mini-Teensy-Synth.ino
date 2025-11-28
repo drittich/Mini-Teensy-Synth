@@ -13,14 +13,18 @@
  * - Audio, Wire, SPI, SD, SerialFlash, USBHost_t36
  */
 
+#define HEADLESS_MODE 1  // 1=headless serial control, 0=hardware (LCD+encoders)
+
 #include <USBHost_t36.h>
 #include <Audio.h>
 #include <Wire.h>
 #include <SPI.h>
 #include <SD.h>
 #include <SerialFlash.h>
+#if !HEADLESS_MODE
 #include <LiquidCrystal_I2C.h>
 #include <Encoder.h>
+#endif
 
 // TODO: Test DIN MIDI
 // Uncomment to enable DIN MIDI support (requires moving enc3 from pin 0)
@@ -56,6 +60,7 @@ MIDI_CREATE_INSTANCE(HardwareSerial, Serial1, MIDI);
 const int MENU_ENCODER_CLK = 14, MENU_ENCODER_DT = 13, MENU_ENCODER_SW = 15;
 
 // Encoder definitions
+#if !HEADLESS_MODE
 Encoder enc1(4, 5);
 Encoder enc2(2, 3);
 Encoder enc3(0, 1);
@@ -76,6 +81,7 @@ Encoder enc18(17, 16);
 Encoder enc19(38, 37);
 Encoder enc20(40, 39);
 Encoder menuEncoder(MENU_ENCODER_CLK, MENU_ENCODER_DT);
+#endif
 
 long encoderValues[20] = {0};
 long lastEncoderValues[20] = {0};
@@ -227,7 +233,9 @@ float currentFreq[VOICES]; // Current frequencies during glide
 bool gliding[VOICES]; // Whether each voice is gliding
 
 // Control system
+#if !HEADLESS_MODE
 LiquidCrystal_I2C lcd(0x27, 16, 2);
+#endif
 int menuIndex = 0;
 bool inMenu = false;
 
@@ -591,8 +599,10 @@ void setup() {
   
   // Other encoders work fine, only menu encoder needs explicit setup
   
+#if !HEADLESS_MODE
   // Menu encoder setup - let Encoder library handle pin modes like other encoders
   pinMode(MENU_ENCODER_SW, INPUT_PULLUP);
+#endif
   
   // Initialize encoder values
   for (int i = 0; i < 20; i++) {
@@ -606,6 +616,7 @@ void setup() {
   }
   
   
+#if !HEADLESS_MODE
   // Initialize LCD
   lcd.init();
   lcd.backlight();
@@ -613,6 +624,12 @@ void setup() {
   lcd.print("MiniTeensy Synth");
   lcd.setCursor(0, 1);
   lcd.print("6-Voice Poly");
+#else
+  Serial.println("\n=== HEADLESS MODE ===");
+  Serial.println("MiniTeensy Synth - Serial Control");
+  Serial.println("Type 'help' for commands");
+  Serial.println("Type 'presets' to list presets\n");
+#endif
   
   // Initialize all voice arrays
   for (int v = 0; v < VOICES; v++) {
@@ -692,7 +709,9 @@ void setup() {
 //     sgt15000_1.volume(1);
 
   delay(2000);
+#if !HEADLESS_MODE
   updateDisplay();
+#endif
   Serial.println("Monophonic MiniTeensy Synthesizer Ready!");
 
 
@@ -701,6 +720,7 @@ void setup() {
 
 
 // Read all direct encoders
+#if !HEADLESS_MODE
 void readDirectEncoders() {
   encoderValues[0] = enc1.read() / 4;     // Osc1 Range
   encoderValues[1] = enc2.read() / 4;     // Osc2 Range
@@ -723,8 +743,10 @@ void readDirectEncoders() {
   encoderValues[18] = enc19.read() / 4;   // Amp Sustain
   encoderValues[19] = enc20.read() / 4;   // Amp Decay
 }
+#endif
 
 
+#if !HEADLESS_MODE
 void readAllControls() {
   // Read all encoders
   readDirectEncoders();
@@ -740,7 +762,7 @@ void readAllControls() {
       int change = encoderValues[i] - lastEncoderValues[i];
       
       int targetParam = i;
-      if (macroMode && i == 13) targetParam = 22;  // Filter Attack -> LFO Rate  
+      if (macroMode && i == 13) targetParam = 22;  // Filter Attack -> LFO Rate
       if (macroMode && i == 14) targetParam = 23;  // Filter Decay -> LFO Depth
       if (macroMode && i == 15) targetParam = 25;  // Filter Release -> LFO Target
       
@@ -749,6 +771,7 @@ void readAllControls() {
     }
   }
 }
+#endif
 
 // Core synthesis parameter update function
 void updateSynthParameter(int paramIndex, float val) {
@@ -939,7 +962,9 @@ void updateParameterFromMenu(int paramIndex, float val) {
   updateSynthParameter(paramIndex, val);
   
   // Update display for real-time feedback
+#if !HEADLESS_MODE
   updateDisplay();
+#endif
 }
 
 // Encoder-based parameter update function  
@@ -1006,6 +1031,7 @@ void updateEncoderParameter(int paramIndex, int change) {
   updateSynthParameter(paramIndex, val);
   
   // Update display
+#if !HEADLESS_MODE
   if (!inMenu) {
     lcd.clear();
     lcd.setCursor(0, 0);
@@ -1049,6 +1075,7 @@ void updateEncoderParameter(int paramIndex, int change) {
       lcd.print(displayValue);
     }
   }
+#endif
 }
 
 float getOscillatorRange(float val) {
@@ -1798,6 +1825,7 @@ void backMenuAction() {
 }
 
 
+#if !HEADLESS_MODE
 void handleEncoder() {
   // Use the menuEncoder library object for smooth operation
   long newMenuValue = menuEncoder.read() / 2; // More sensitive for better menu navigation
@@ -1826,7 +1854,7 @@ void handleEncoder() {
         if (newMenuValue > oldMenuValue) {
           if (paramIndex == 24) { // LFO Toggle - instant toggle with single turn
             allParameterValues[paramIndex] = constrain(allParameterValues[paramIndex] + 0.5, 0.0, 1.0);
-          } else if (paramIndex == 25) { // LFO Target - medium increment for 3 positions 
+          } else if (paramIndex == 25) { // LFO Target - medium increment for 3 positions
             allParameterValues[paramIndex] = constrain(allParameterValues[paramIndex] + 0.03, 0.0, 1.0);
           } else if (paramIndex == 26) { // Play Mode - large increment for 1-turn switching
             allParameterValues[paramIndex] = constrain(allParameterValues[paramIndex] + 0.05, 0.0, 1.0);
@@ -1883,7 +1911,7 @@ void handleEncoder() {
   
   bool currentButtonState = digitalRead(MENU_ENCODER_SW);
   
-  // Button press detection (on press, not release) 
+  // Button press detection (on press, not release)
   if (currentButtonState == LOW && lastButtonState == HIGH) {
     if (!inMenu) {
       // Enter menu
@@ -1921,6 +1949,7 @@ void handleEncoder() {
   
   lastButtonState = currentButtonState;
 }
+#endif
 
 void loadPreset(int presetIndex) {
   if (presetIndex >= 0 && presetIndex < NUM_PRESETS) {
@@ -1957,10 +1986,13 @@ void loadPreset(int presetIndex) {
     Serial.println("Preset loaded.");
     
     // Update display
+#if !HEADLESS_MODE
     updateDisplay();
+#endif
   }
 }
 
+#if !HEADLESS_MODE
 void resetEncoderBaselines() {
   // Reset all encoder positions to match current parameter values
   // This syncs the encoder counting with the actual parameter state
@@ -2000,6 +2032,7 @@ void resetEncoderBaselines() {
   
   Serial.println("Encoder baselines reset. Physical knob positions now match parameter values.");
 }
+#endif
 
 void printCurrentPresetValues() {
   Serial.println("\n=== CURRENT PRESET DEBUG ===");
@@ -2043,6 +2076,7 @@ void printCurrentPresetValues() {
   Serial.println("Type 'r' in Serial Monitor to reset encoder baselines to current values");
 }
 
+#if !HEADLESS_MODE
 void updateDisplay() {
   // Throttle display updates to prevent corruption
   static unsigned long lastDisplayUpdate = 0;
@@ -2290,6 +2324,7 @@ void updateDisplay() {
     }
   }
 }
+#endif
 
 void loop() {
   // Process ALL USB Device MIDI messages immediately for minimal latency
@@ -2327,11 +2362,15 @@ void loop() {
   MIDI.read();
 #endif
   
+#if !HEADLESS_MODE
   // Read controls and update synth
   readAllControls();
-  
   // Handle encoder
   handleEncoder();
+#else
+  // Headless mode: process Serial command interface
+  handleSerialCommands();
+#endif
   
   // Update LFO filter modulation
   updateLFOModulation();
@@ -2339,13 +2378,253 @@ void loop() {
   // Update glide/portamento
   updateGlide();
   
-  // Minimal serial input check for performance
+#if !HEADLESS_MODE
+  // Minimal serial input check for performance (encoder baseline reset)
   if (Serial.available()) {
     char input = Serial.read();
     if (input == 'r' || input == 'R') {
       resetEncoderBaselines();
     }
   }
+#endif
   
   delay(5); // Reduced delay for better responsiveness
+}
+// === Headless Serial Command Interface ===
+// Provides Serial Monitor commands to control the synth when HEADLESS_MODE is enabled.
+// Commands: help, presets, load N, cutoff Hz, resonance R, vol1 N, vol2 N, vol3 N,
+// attack ms, decay ms, sustain N, mode mono|poly|legato, lfo on|off, lforate Hz,
+// lfodepth N, lfotarget pitch|filter|amp, glide ms, status, info
+
+static float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+static void showHelp() {
+  Serial.println("\nCommands:");
+  Serial.println("  help                 - Show this help");
+  Serial.println("  presets              - List available presets");
+  Serial.println("  load N               - Load preset index (0..19)");
+  Serial.println("  cutoff Hz            - Set filter cutoff (20..20000)");
+  Serial.println("  resonance R          - Set resonance (0.0..3.0)");
+  Serial.println("  vol1 N|vol2 N|vol3 N - Osc volumes (0..127)");
+  Serial.println("  attack ms            - Amp attack in ms (1..3000)");
+  Serial.println("  decay ms             - Amp decay/release in ms (10..5000)");
+  Serial.println("  sustain N            - Amp sustain (0..127)");
+  Serial.println("  mode mono|poly|legato");
+  Serial.println("  lfo on|off");
+  Serial.println("  lforate Hz           - 0.1..20");
+  Serial.println("  lfodepth N           - 0..100%");
+  Serial.println("  lfotarget pitch|filter|amp");
+  Serial.println("  glide ms             - 0(off)..1000");
+  Serial.println("  status               - Show key parameters");
+  Serial.println("  info                 - Active voices summary\n");
+}
+
+static void cmdListPresets() {
+  Serial.println("\nPresets:");
+  for (int i = 0; i < NUM_PRESETS; i++) {
+    Serial.print("  ");
+    Serial.print(i);
+    Serial.print(": ");
+    Serial.println(presets[i].name);
+  }
+  Serial.println();
+}
+
+static void cmdLoadPreset(const String &arg) {
+  int idx = arg.toInt();
+  if (idx < 0 || idx >= NUM_PRESETS) {
+    Serial.println("Invalid preset index.");
+    return;
+  }
+  loadPreset(idx);
+}
+
+static void cmdSetCutoff(const String &arg) {
+  float hz = arg.toFloat();
+  hz = clampf(hz, 20.0f, 20000.0f);
+  // cutoff = 20 * 1000^val  => val = log(cutoff/20)/log(1000)
+  float val = log(hz / 20.0f) / log(1000.0f);
+  val = clampf(val, 0.0f, 1.0f);
+  allParameterValues[11] = val;
+  updateSynthParameter(11, val);
+  Serial.print("Cutoff set to ");
+  Serial.print(hz, 1);
+  Serial.println(" Hz");
+}
+
+static void cmdSetResonance(const String &arg) {
+  float r = arg.toFloat();
+  r = clampf(r, 0.0f, 3.0f);
+  float val = r / 3.0f;
+  allParameterValues[12] = val;
+  updateSynthParameter(12, val);
+  Serial.print("Resonance set to ");
+  Serial.println(r, 2);
+}
+
+static void cmdSetVol(const String &arg, int oscParamIndex) {
+  int n = arg.toInt();
+  n = (int)clampf((float)n, 0.0f, 127.0f);
+  float val = n / 127.0f;
+  allParameterValues[oscParamIndex] = val;
+  updateSynthParameter(oscParamIndex, val);
+  Serial.print("Volume ");
+  Serial.print((oscParamIndex - 7)); // 8->1,9->2,10->3
+  Serial.print(" set to ");
+  Serial.println(n);
+}
+
+static void cmdSetAttack(const String &arg) {
+  int ms = arg.toInt();
+  ms = (int)clampf((float)ms, 1.0f, 3000.0f);
+  float val = (ms - 1) / 3000.0f;
+  allParameterValues[17] = val;
+  updateSynthParameter(17, val);
+  Serial.print("Amp attack set to ");
+  Serial.print(ms);
+  Serial.println(" ms");
+}
+
+static void cmdSetDecay(const String &arg) {
+  int ms = arg.toInt();
+  ms = (int)clampf((float)ms, 10.0f, 5000.0f);
+  float val = (ms - 10) / 5000.0f;
+  allParameterValues[19] = val;
+  updateSynthParameter(19, val);
+  Serial.print("Amp decay/release set to ");
+  Serial.print(ms);
+  Serial.println(" ms");
+}
+
+static void cmdSetSustain(const String &arg) {
+  int n = arg.toInt();
+  n = (int)clampf((float)n, 0.0f, 127.0f);
+  float val = n / 127.0f;
+  allParameterValues[18] = val;
+  updateSynthParameter(18, val);
+  Serial.print("Amp sustain set to ");
+  Serial.println(n);
+}
+
+static void cmdSetMode(const String &arg) {
+  String a = arg;
+  a.trim(); a.toLowerCase();
+  if (a == "mono") { allParameterValues[26] = 0.0f; updateSynthParameter(26, 0.0f); }
+  else if (a == "poly") { allParameterValues[26] = 0.5f; updateSynthParameter(26, 0.5f); }
+  else if (a == "legato") { allParameterValues[26] = 0.99f; updateSynthParameter(26, 0.99f); }
+  else { Serial.println("Invalid mode. Use mono|poly|legato"); return; }
+  Serial.print("Play mode set to ");
+  Serial.println(a);
+}
+
+static void cmdSetLFO(const String &arg) {
+  String a = arg; a.trim(); a.toLowerCase();
+  if (a == "on") { allParameterValues[24] = 1.0f; updateSynthParameter(24, 1.0f); Serial.println("LFO ON"); }
+  else if (a == "off") { allParameterValues[24] = 0.0f; updateSynthParameter(24, 0.0f); Serial.println("LFO OFF"); }
+  else { Serial.println("Use: lfo on|off"); }
+}
+
+static void cmdSetLFORate(const String &arg) {
+  float hz = arg.toFloat();
+  hz = clampf(hz, 0.1f, 20.0f);
+  float val = (hz - 0.1f) / 19.9f;
+  allParameterValues[22] = val;
+  updateSynthParameter(22, val);
+  Serial.print("LFO rate set to ");
+  Serial.print(hz, 2);
+  Serial.println(" Hz");
+}
+
+static void cmdSetLFODepth(const String &arg) {
+  int n = arg.toInt();
+  n = (int)clampf((float)n, 0.0f, 100.0f);
+  float val = n / 100.0f;
+  allParameterValues[23] = val;
+  updateSynthParameter(23, val);
+  Serial.print("LFO depth set to ");
+  Serial.print(n);
+  Serial.println("%");
+}
+
+static void cmdSetLFOTarget(const String &arg) {
+  String a = arg; a.trim(); a.toLowerCase();
+  if (a == "pitch") { allParameterValues[25] = 0.0f; updateSynthParameter(25, 0.0f); }
+  else if (a == "filter") { allParameterValues[25] = 0.5f; updateSynthParameter(25, 0.5f); }
+  else if (a == "amp") { allParameterValues[25] = 0.99f; updateSynthParameter(25, 0.99f); }
+  else { Serial.println("Use: lfotarget pitch|filter|amp"); return; }
+  Serial.print("LFO target set to ");
+  Serial.println(a);
+}
+
+static void cmdSetGlide(const String &arg) {
+  int ms = arg.toInt();
+  ms = (int)clampf((float)ms, 0.0f, 1000.0f);
+  float val = 0.0f;
+  if (ms <= 0) val = 0.0f;
+  else val = clampf((ms - 50.0f) / 950.0f, 0.0f, 1.0f);
+  allParameterValues[27] = val;
+  updateSynthParameter(27, val);
+  Serial.print("Glide set to ");
+  if (ms <= 0) Serial.println("OFF");
+  else { Serial.print(ms); Serial.println(" ms"); }
+}
+
+static void printStatus() {
+  Serial.println("\nStatus:");
+  Serial.print("Preset: "); Serial.print(currentPreset); Serial.print(" ("); Serial.print(presets[currentPreset].name); Serial.println(")");
+  Serial.print("Cutoff: "); Serial.print(cutoff, 1); Serial.print(" Hz  | Resonance: "); Serial.println(resonance, 2);
+  Serial.print("Vol1: "); Serial.print((int)(vol1 * 127)); Serial.print("  Vol2: "); Serial.print((int)(vol2 * 127)); Serial.print("  Vol3: "); Serial.println((int)(vol3 * 127));
+  Serial.print("Attack: "); Serial.print((int)ampAttack); Serial.print(" ms  Decay: "); Serial.print((int)ampDecay); Serial.print(" ms  Sustain: "); Serial.println((int)(ampSustain * 127));
+  Serial.print("Mode: "); Serial.print((playMode==0?"Mono":(playMode==1?"Poly":"Legato"))); Serial.print("  Glide: ");
+  if (glideTime==0.0f) Serial.print("OFF"); else Serial.print((int)(50 + (glideTime*950)));
+  Serial.print(" ms  LFO: "); Serial.print(lfoEnabled?"ON":"OFF"); Serial.print(" @ "); Serial.print(lfoRate,2); Serial.print("Hz  Depth: "); Serial.print((int)(lfoDepth*100)); Serial.print("%  Target: ");
+  Serial.println(lfoTarget==0?"Pitch":(lfoTarget==1?"Filter":"Amp"));
+}
+
+static void printInfo() {
+  int active = 0;
+  for (int v=0; v<VOICES; v++) if (voices[v].active) active++;
+  Serial.print("Active voices: "); Serial.println(active);
+}
+
+void handleSerialCommands() {
+  while (Serial.available()) {
+    String line = Serial.readStringUntil('\n');
+    line.trim();
+    if (line.length() == 0) continue;
+    // lowercase command
+    String cmd = line;
+    cmd.toLowerCase();
+
+    // Split into command and argument
+    int sp = cmd.indexOf(' ');
+    String name = (sp >= 0) ? cmd.substring(0, sp) : cmd;
+    String arg = (sp >= 0) ? cmd.substring(sp + 1) : "";
+
+    if (name == "help") { showHelp(); }
+    else if (name == "presets") { cmdListPresets(); }
+    else if (name == "load") { cmdLoadPreset(arg); }
+    else if (name == "cutoff") { cmdSetCutoff(arg); }
+    else if (name == "resonance") { cmdSetResonance(arg); }
+    else if (name == "vol1") { cmdSetVol(arg, 8); }
+    else if (name == "vol2") { cmdSetVol(arg, 9); }
+    else if (name == "vol3") { cmdSetVol(arg, 10); }
+    else if (name == "attack") { cmdSetAttack(arg); }
+    else if (name == "decay") { cmdSetDecay(arg); }
+    else if (name == "sustain") { cmdSetSustain(arg); }
+    else if (name == "mode") { cmdSetMode(arg); }
+    else if (name == "lfo") { cmdSetLFO(arg); }
+    else if (name == "lforate") { cmdSetLFORate(arg); }
+    else if (name == "lfodepth") { cmdSetLFODepth(arg); }
+    else if (name == "lfotarget") { cmdSetLFOTarget(arg); }
+    else if (name == "glide") { cmdSetGlide(arg); }
+    else if (name == "status") { printStatus(); }
+    else if (name == "info") { printInfo(); }
+#if !HEADLESS_MODE
+    else if (name == "r") { resetEncoderBaselines(); }
+#endif
+    else {
+      Serial.println("Unknown command. Type 'help'.");
+    }
+  }
 }
